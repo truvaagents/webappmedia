@@ -1,23 +1,20 @@
 package org.rgddallas.media.web.rest;
 
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang.StringUtils;
-import org.apache.tomcat.jni.Local;
 import org.rgddallas.media.entity.VideoPlayback;
 import org.rgddallas.media.entity.VideoPlaybackRepository;
 import org.rgddallas.media.util.FileSearchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.InputStreamResource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletResponse;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
@@ -44,11 +41,19 @@ public class MediaResource {
     public static final String AUDIO_LOCATION = "/volume1/music/Arti/";
     //public static final String AUDIO_LOCATION = "C:\\temp\\";
 
-    private VideoPlaybackRepository videoPlaybackRepo;
+    private final VideoPlaybackRepository videoPlaybackRepo;
+    private final String videoLocation;
+    private final String videoKirtanLocation;
+    private final String audioLocation;
 
-    @Autowired
-    public MediaResource(VideoPlaybackRepository videoPlaybackRepo) {
+    public MediaResource(VideoPlaybackRepository videoPlaybackRepo,
+                         @Value("${media.video-location:" + VIDEO_LOCATION + "}") String videoLocation,
+                         @Value("${media.video-kirtan-location:" + VIDEO_KIRTAN_LOCATION + "}") String videoKirtanLocation,
+                         @Value("${media.audio-location:" + AUDIO_LOCATION + "}") String audioLocation) {
         this.videoPlaybackRepo = videoPlaybackRepo;
+        this.videoLocation = videoLocation;
+        this.videoKirtanLocation = videoKirtanLocation;
+        this.audioLocation = audioLocation;
     }
 
     /**
@@ -57,11 +62,11 @@ public class MediaResource {
      * @param fileName file to return, with no spaces
      * @return audio content as a byte stream
      */
-    @GetMapping(value = "/audio/{fileName}", produces = "audio/mpeg")
-    public ResponseEntity<byte[]> getAudio(@PathVariable String fileName) {
+    @GetMapping(value = {"/audio/{fileName}", "/audio/{fileName}/"}, produces = "audio/mpeg")
+    public ResponseEntity<byte[]> getAudio(@PathVariable("fileName") String fileName) {
         log.info("Got Audio file request for file {}", fileName);
 
-        return getMediaAsStream(AUDIO_LOCATION, fileName, MP3_EXTN);
+        return getMediaAsStream(audioLocation, fileName, MP3_EXTN);
     }
 
     /**
@@ -70,7 +75,7 @@ public class MediaResource {
      * then same file is returned and the sequence remains unchanged.
      *
      */
-    @GetMapping(value = "/video2", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @GetMapping(value = {"/video2", "/video2/"}, produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public void getTodaysVideoToPlay(OutputStream output) throws IOException {
 
         Long sequenceToUse = 1L;
@@ -93,16 +98,14 @@ public class MediaResource {
             String seq = Long.toString(sequenceToUse);
 
             //prepare the regex for matching
-            if (StringUtils.isNotEmpty(seq)) {
-                queryStr = queryStr.replace("<seq>", seq);
-                log.debug("Regex to match is : {}", queryStr);
-            }
+            queryStr = queryStr.replace("<seq>", seq);
+            log.debug("Regex to match is : {}", queryStr);
         }
 
         log.debug("File pattern to search : {}", queryStr);
 
 
-        File file = new File(getFileAsInputStream(VIDEO_LOCATION, queryStr, MP4_EXTN));
+        File file = new File(getFileAsInputStream(videoLocation, queryStr, MP4_EXTN));
 
         if (file.canRead()) {
             updateSequence(videoPlayback, sequenceToUse + 1L);
@@ -111,12 +114,10 @@ public class MediaResource {
 
             queryStr = "[0]*<seq>_.*";
             queryStr = queryStr.replace("<seq>", "1");
-            file = new File(getFileAsInputStream(VIDEO_LOCATION, queryStr, MP4_EXTN));
+            file = new File(getFileAsInputStream(videoLocation, queryStr, MP4_EXTN));
         }
 
-        InputStream inputStream = new FileInputStream(file);
-
-        IOUtils.copy(inputStream, output);
+        Files.copy(file.toPath(), output);
     }
 
     /**
@@ -125,10 +126,10 @@ public class MediaResource {
      * @param output
      * @throws IOException
      */
-    @GetMapping(value = "/video-kirtan", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @GetMapping(value = {"/video-kirtan", "/video-kirtan/"}, produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public void getVideoToPlay(OutputStream output) throws IOException {
 
-        String pathToFetch = VIDEO_KIRTAN_LOCATION;
+        String pathToFetch = videoKirtanLocation;
 
         File folder = new File(pathToFetch);
         File[] files = folder.listFiles();
@@ -140,11 +141,7 @@ public class MediaResource {
         int index = random.nextInt(totalFiles);
         log.info("File - {}", index);
 
-        InputStream inputStream = new FileInputStream(files[index]);
-
-        log.info("Got file input stream");
-
-        IOUtils.copy(inputStream, output);
+        Files.copy(files[index].toPath(), output);
     }
 
     /**
@@ -190,10 +187,10 @@ public class MediaResource {
             }
         } catch (FileNotFoundException e) {
             log.error("No file found ", e);
-            response = new ResponseEntity("File Not Found", HttpStatus.BAD_REQUEST);
+            response = new ResponseEntity<>("File Not Found".getBytes(StandardCharsets.UTF_8), HttpStatus.BAD_REQUEST);
         } catch (IOException e) {
             log.error("IO Exception ", e);
-            response = new ResponseEntity("Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR);
+            response = new ResponseEntity<>("Internal Server Error".getBytes(StandardCharsets.UTF_8), HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         return response;
@@ -209,10 +206,7 @@ public class MediaResource {
      * @throws IOException
      */
     public byte[] getFileStreamAsByteArray(String fileLocation, String fileName, String fileExtension) throws IOException {
-        byte[] bytes = null;
         FileSearchService fileSearchService = new FileSearchService();
-
-        InputStream inputStream = null;
 
         String fileToSearch = fileName + fileExtension;
         log.debug("file to search {}", fileToSearch);
@@ -230,15 +224,7 @@ public class MediaResource {
 
         filesFound.forEach(file -> log.debug("List of files found {}", file));
 
-        if (!CollectionUtils.isEmpty(filesFound)) {
-            inputStream = new FileInputStream(filesFound.get(0));
-        }
-
-        if (inputStream != null) {
-            bytes = IOUtils.toByteArray(inputStream);
-        }
-
-        return bytes;
+        return CollectionUtils.isEmpty(filesFound) ? null : Files.readAllBytes(new File(filesFound.get(0)).toPath());
     }
 
     /**
