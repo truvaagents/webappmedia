@@ -1,6 +1,5 @@
 package org.rgddallas.media.web.rest;
 
-import javafx.geometry.VPos;
 import org.apache.commons.lang.StringUtils;
 import org.rgddallas.media.entity.VideoPlayback;
 import org.rgddallas.media.entity.VideoPlaybackRepository;
@@ -135,7 +134,7 @@ public class PlaybackSequenceController {
      * @return the new seq in the db
      */
     @PutMapping("/set/{newSeq}")
-    public String setCustomSeq(@PathVariable String newSeq) {
+    public String setCustomSeq(@PathVariable("newSeq") String newSeq) {
         log.debug("Got request to set custom seq value : {}", newSeq);
 
         Long result = 0L;
