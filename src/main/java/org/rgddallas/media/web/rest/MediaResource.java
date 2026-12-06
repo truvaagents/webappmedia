@@ -2,21 +2,18 @@ package org.rgddallas.media.web.rest;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang.StringUtils;
-import org.apache.tomcat.jni.Local;
 import org.rgddallas.media.entity.VideoPlayback;
 import org.rgddallas.media.entity.VideoPlaybackRepository;
 import org.rgddallas.media.util.FileSearchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -58,7 +55,7 @@ public class MediaResource {
      * @return audio content as a byte stream
      */
     @GetMapping(value = "/audio/{fileName}", produces = "audio/mpeg")
-    public ResponseEntity<byte[]> getAudio(@PathVariable String fileName) {
+    public ResponseEntity<byte[]> getAudio(@PathVariable("fileName") String fileName) {
         log.info("Got Audio file request for file {}", fileName);
 
         return getMediaAsStream(AUDIO_LOCATION, fileName, MP3_EXTN);
